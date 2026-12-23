@@ -348,6 +348,56 @@ function createDropTex() {
   return toTex(c, { clamp: true, srgb: true });
 }
 
+// Authentic Kyoto Studio Splash-Pan Patina (Cast-iron slate flecked with subtle dried terracotta clay slip!)
+function createSplashPanTex() {
+  const s = 256;
+  const c = makeCanvas(s, s);
+  const ctx = c.getContext('2d');
+  const rand = mulberry32(919);
+  ctx.fillStyle = '#333b45';
+  ctx.fillRect(0, 0, s, s);
+  // Subtle lathe brushing
+  for (let y = 0; y < s; y += 3) {
+    ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)';
+    ctx.fillRect(0, y, s, 2);
+  }
+  // Authentic potter's clay slip splashes along upper inner rim
+  for (let i = 0; i < 85; i++) {
+    const x = rand() * s;
+    const y = rand() * s;
+    const r = 1.5 + rand() * 5.5;
+    ctx.fillStyle = rand() > 0.4 ? 'rgba(186, 138, 102, 0.22)' : 'rgba(138, 178, 162, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 1.4, r * 0.7, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return toTex(c, { rx: 3, ry: 1, srgb: true });
+}
+
+// Delicate Notched Pink Kyoto Sakura Cherry Blossom Petal Sprite
+function createSakuraPetalTex() {
+  const s = 64;
+  const c = makeCanvas(s, s);
+  const ctx = c.getContext('2d');
+  ctx.save();
+  ctx.translate(32, 34);
+  const g = ctx.createRadialGradient(0, -4, 2, 0, 0, 26);
+  g.addColorStop(0, 'rgba(255, 244, 248, 0.98)');
+  g.addColorStop(0.55, 'rgba(255, 198, 218, 0.94)');
+  g.addColorStop(1, 'rgba(244, 152, 184, 0.85)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, 18);
+  ctx.bezierCurveTo(-18, 8, -20, -14, -4, -22);
+  ctx.lineTo(0, -14); // Iconic sakura petal notch!
+  ctx.lineTo(4, -22);
+  ctx.bezierCurveTo(20, -14, 18, 8, 0, 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  return toTex(c, { clamp: true, srgb: true });
+}
+
 // 6. Sunlit Golden-Hour Kyoto Ceramic Studio PMREM (Makes Wet Clay & Glossy Porcelain Sing!)
 export function createAtelierEnvMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -414,6 +464,8 @@ export function getTextures() {
     atelierWood: createAtelierWoodPack(),
     jurakuWall: createJurakuWallPack(),
     tatami: createTatamiPack(),
+    splashPan: createSplashPanTex(),
+    sakuraPetal: createSakuraPetalTex(),
     drop: createDropTex(),
     glowGold: createRadialTex('rgba(255,252,226,0.96)', 'rgba(255,204,92,0.52)', 'rgba(235,148,32,0)'),
     glowJade: createRadialTex('rgba(236,255,250,0.96)', 'rgba(94,224,186,0.52)', 'rgba(32,148,124,0)'),
