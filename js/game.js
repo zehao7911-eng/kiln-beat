@@ -99,10 +99,10 @@ sunKeyLight.castShadow = true;
 sunKeyLight.shadow.mapSize.set(IS_MOBILE ? 512 : 1024, IS_MOBILE ? 512 : 1024);
 sunKeyLight.shadow.camera.near = 1.0;
 sunKeyLight.shadow.camera.far = 11.5;
-sunKeyLight.shadow.camera.left = -2.2;
-sunKeyLight.shadow.camera.right = 2.2;
-sunKeyLight.shadow.camera.top = 2.4;
-sunKeyLight.shadow.camera.bottom = -2.0;
+sunKeyLight.shadow.camera.left = -3.4;
+sunKeyLight.shadow.camera.right = 3.4;
+sunKeyLight.shadow.camera.top = 3.4;
+sunKeyLight.shadow.camera.bottom = -2.6;
 sunKeyLight.shadow.bias = -0.0012;
 scene.add(sunKeyLight);
 
@@ -236,6 +236,30 @@ for (let i = 0; i < DUST_COUNT; i++) {
     speedY: 0.08 + Math.random() * 0.14,
     phase: Math.random() * Math.PI * 2,
     driftX: 0.10 + Math.random() * 0.14
+  });
+}
+
+// Drifting Pink 3D Kyoto Sakura Petals floating poetically during Ceremonial Tokonoma Reveal!
+const PETAL_COUNT = 18;
+const sakuraPetals = [];
+for (let i = 0; i < PETAL_COUNT; i++) {
+  const mat = new THREE.SpriteMaterial({
+    map: textures.sakuraPetal,
+    color: 0xffe0ea,
+    transparent: true,
+    opacity: 0.90,
+    depthWrite: false
+  });
+  const sp = new THREE.Sprite(mat);
+  sp.visible = false;
+  sp.scale.setScalar(0.055 + Math.random() * 0.036);
+  sp.position.set((Math.random() - 0.5) * 2.2, 0.5 + Math.random() * 2.2, WHEEL_Z + (Math.random() - 0.5) * 1.4);
+  scene.add(sp);
+  sakuraPetals.push({
+    sprite: sp,
+    fallSpeed: 0.24 + Math.random() * 0.22,
+    swaySpeed: 1.4 + Math.random() * 1.4,
+    phase: Math.random() * Math.PI * 2
   });
 }
 
@@ -478,8 +502,8 @@ function updateCueBanner(beatFloat, secPerBeat) {
   if (activeGlaze && activeGlaze.holding) {
     const prog = (beatFloat - activeGlaze.beat) / Math.max(0.5, activeGlaze.holdBeats);
     cueBanner.className = 'mode-glaze';
-    cueIconEl.textContent = prog >= 0.80 ? '✦' : '💧';
-    cueTextEl.textContent = prog >= 0.80 ? 'RELEASE!' : 'HOLD · GLAZING…';
+    cueIconEl.textContent = prog >= 0.65 ? '✦' : '💧';
+    cueTextEl.textContent = prog >= 0.65 ? 'RELEASE!' : 'HOLD · GLAZING…';
     return;
   }
 
@@ -566,6 +590,9 @@ function startGame() {
   tools.root.visible = true;
   pedestal.root.visible = false;
   revealSpot.intensity = 0;
+
+  // Hide drifting reveal sakura petals while throwing clay
+  for (const sp of sakuraPetals) sp.sprite.visible = false;
 
   // Reparent sakura branch back to pedestal (hidden during throwing) & vessel back to scene
   if (pedestal.sakuraGroup.parent !== pedestal.root) {
@@ -662,16 +689,18 @@ function enterReveal() {
   vessel.setGlazeProgress(glazeLevel, kintsugiLevel);
   vessel.rebuildGeometry();
 
-  // Mount YOUR exact sculpted vessel onto the Rosewood plinth & plant the Sakura branch right inside its mouth!
+  // Mount YOUR exact sculpted vessel onto the raised Rosewood plinth & plant lush 22-blossom Sakura right in its mouth!
   vessel.root.position.set(0, pedestal.pedestalTopY, WHEEL_Z);
-  vessel.root.scale.setScalar(0.92);
+  vessel.root.scale.setScalar(0.86);
   vessel.vesselMesh.rotation.y = 0;
 
   const mouth = vessel.getMouthOffset();
   vessel.vesselMesh.add(pedestal.sakuraGroup);
   pedestal.sakuraGroup.visible = true;
   pedestal.sakuraGroup.position.set(mouth.x, mouth.y - 0.05, mouth.z);
-  pedestal.sakuraGroup.rotation.set(mouth.z * 1.4, 0, -mouth.x * 1.6);
+  pedestal.sakuraGroup.rotation.set(mouth.z * 1.2, 0, -mouth.x * 1.4);
+  vessel.triggerKilnWave();
+  for (const sp of sakuraPetals) sp.sprite.visible = true;
 
   const app = getAppraisal();
   resultRankEl.textContent = app.rank;
@@ -798,13 +827,13 @@ function tryJudgeShape() {
   const bandY = Math.max(0.10, vessel.getHeight() * best.normY);
   const bpR = getBlueprintRadius(selectedTrack, best.normY);
   tools.triggerPinch(bandY, bpR);
-  wheel.triggerHit(grade === 'PERFECT');
+  wheel.triggerHit(grade === 'PERFECT', currentTrack.glaze.rim);
   audio.playClayPinch(grade, combo + 1);
 
-  spawnDroplets(new THREE.Vector3(0, WHEEL_TOP_Y + bandY, WHEEL_Z), grade === 'PERFECT' ? 24 : 14, {
-    speed: grade === 'PERFECT' ? 2.6 : 1.9,
-    upBoost: 1.35,
-    color: grade === 'PERFECT' ? 0xfff2cc : 0xe4cbb0
+  spawnDroplets(new THREE.Vector3(0, WHEEL_TOP_Y + bandY, WHEEL_Z), grade === 'PERFECT' ? 28 : 16, {
+    speed: grade === 'PERFECT' ? 2.8 : 2.0,
+    upBoost: 1.5,
+    color: grade === 'PERFECT' ? 0xfff5cc : 0xedd5ba
   });
 
   applyHitResult(best, grade, grade === 'PERFECT' ? 'PERFECT FORM!' : 'SHAPED!');
@@ -840,10 +869,10 @@ function tryJudgeCarve(dir = 1) {
   if (bestAbs <= tr.perfectWin + 0.035 && exactDir) grade = 'PERFECT';
   else if (bestAbs <= tr.greatWin + 0.05) grade = 'GREAT';
 
-  wheel.triggerHit(grade === 'PERFECT');
+  wheel.triggerHit(grade === 'PERFECT', currentTrack.glaze.rim);
   audio.playRibCarve(grade, combo + 1);
   const origin = new THREE.Vector3(0, WHEEL_TOP_Y + bandY, WHEEL_Z);
-  spawnClayCurls(origin, dir, grade === 'PERFECT' ? 9 : 5);
+  spawnClayCurls(origin, dir, grade === 'PERFECT' ? 11 : 6);
   spawnDroplets(origin, grade === 'PERFECT' ? 22 : 12, {
     dirX: dir * 1.4,
     speed: 2.3,
@@ -891,9 +920,9 @@ function finishGlaze(g, autoCompleted = false) {
     grade = 'GREAT';
   } else if (holdProg < 0.35) {
     grade = 'MISS';
-  } else if (diffSec <= currentTrack.perfectWin + 0.08 || (holdProg >= 0.85 && holdProg <= 1.25)) {
+  } else if (diffSec <= currentTrack.perfectWin + 0.12 || (holdProg >= 0.68 && holdProg <= 1.28)) {
     grade = 'PERFECT';
-  } else if (holdProg >= 0.62) {
+  } else if (holdProg >= 0.48) {
     grade = 'GREAT';
   }
 
@@ -902,12 +931,14 @@ function finishGlaze(g, autoCompleted = false) {
     applyHitResult(g, 'MISS', 'DRIPPED EARLY');
   } else {
     audio.playKilnFlash(grade);
-    spawnDroplets(new THREE.Vector3(0, WHEEL_TOP_Y + vessel.getHeight() * 0.8, WHEEL_Z), 26, {
-      speed: 2.3,
-      upBoost: 1.9,
+    vessel.triggerKilnWave();
+    wheel.triggerHit(true, currentTrack.glaze.rim);
+    spawnDroplets(new THREE.Vector3(0, WHEEL_TOP_Y + vessel.getHeight() * 0.8, WHEEL_Z), 30, {
+      speed: 2.5,
+      upBoost: 2.0,
       color: currentTrack.glaze.rim
     });
-    applyHitResult(g, grade, 'GLOSSY GLAZE!');
+    applyHitResult(g, grade, 'KILN SHINE!');
   }
 }
 
@@ -1208,18 +1239,32 @@ function tick(now) {
     }
   }
 
+  // Drifting Pink Kyoto Sakura Petals during Tokonoma Reveal!
+  if (state === 'reveal') {
+    for (let i = 0; i < PETAL_COUNT; i++) {
+      const p = sakuraPetals[i];
+      p.sprite.position.y -= p.fallSpeed * rawDt;
+      p.sprite.position.x += Math.sin(time * p.swaySpeed + p.phase) * 0.24 * rawDt;
+      p.sprite.material.rotation = Math.sin(time * 1.8 + p.phase) * 0.7;
+      if (p.sprite.position.y < 0.06) {
+        p.sprite.position.y = 2.45;
+        p.sprite.position.x = (Math.random() - 0.5) * 2.0;
+      }
+    }
+  }
+
   // Camera Choreography
   camShake = Math.max(0, camShake - rawDt * 0.34);
   camPunch = Math.max(0, camPunch - rawDt * 0.54);
 
   if (state === 'reveal') {
-    // Serene Kyoto gallery orbit framing the entire Rosewood plinth + sculpted vase + blooming Sakura branch!
-    const orbit = Math.sin(revealTimer * 0.48) * 0.44;
-    const tx = Math.sin(orbit) * 2.95;
-    const ty = 1.48 + Math.cos(revealTimer * 0.38) * 0.06;
-    const tz = WHEEL_Z + Math.cos(orbit) * 2.95;
+    // Elevated centered gallery framing: ENTIRE Rosewood plinth, Tatami mat, Vase & Lush Sakura spray sit cleanly ABOVE result-card!
+    const orbit = Math.sin(revealTimer * 0.48) * 0.42;
+    const tx = Math.sin(orbit) * 3.24;
+    const ty = 1.46 + Math.cos(revealTimer * 0.38) * 0.05;
+    const tz = WHEEL_Z + Math.cos(orbit) * 3.24;
     camera.position.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, rawDt * 3.8));
-    camera.lookAt(0, 0.92, WHEEL_Z);
+    camera.lookAt(0, 0.72, WHEEL_Z);
   } else {
     const shakeX = (Math.random() - 0.5) * camShake;
     const shakeY = (Math.random() - 0.5) * camShake;
