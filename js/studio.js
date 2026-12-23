@@ -330,10 +330,9 @@ export function createAtelierRoom() {
   for (const sy of [1.44, 2.08]) {
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.055, 0.34), shelfMat);
     shelf.position.set(0.18, sy, -2.86);
-    shelf.castShadow = true;
+    shelf.castShadow = false; // Prevents shadow-frustum triangle artifact on back plaster wall!
     shelf.receiveShadow = true;
     root.add(shelf);
-    // Wooden shelf brackets
     for (const bx of [-0.62, 0.96]) {
       const br = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.26), beamMat);
       br.position.set(bx, sy - 0.11, -2.90);
@@ -341,7 +340,12 @@ export function createAtelierRoom() {
     }
   }
 
-  // Populate shelves with museum-grade LatheGeometry pots!
+  // Architectural Dark Cedar Alcove Frieze Header across upper wall (gives title calm negative space!)
+  const topFrieze = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.52, 0.18), beamMat);
+  topFrieze.position.set(0, 2.94, -2.92);
+  root.add(topFrieze);
+
+  // Populate shelves with museum-grade smooth LatheGeometry pots + grounded shelf contact AO!
   const shelfItems = [
     { type: 1, mat: creamPorcMat, x: -0.52, y: 1.47, s: 1.05 },
     { type: 0, mat: celadonMat,   x: -0.08, y: 1.47, s: 1.02 },
@@ -353,6 +357,7 @@ export function createAtelierRoom() {
   ];
   for (const item of shelfItems) {
     const pot = createShelfPot(item.type, item.mat);
+    pot.castShadow = false; // Clean shelf AO decal instead of projecting stray triangles on wall!
     pot.position.set(item.x, item.y, -2.84);
     pot.scale.setScalar(item.s);
     root.add(pot);
@@ -517,9 +522,10 @@ export function createPottersWheel() {
     roughness: 0.66
   });
   const panMat = new THREE.MeshStandardMaterial({
-    color: 0x3b434d,
-    roughness: 0.34,
-    metalness: 0.52
+    map: tex.splashPan,
+    color: 0xffffff,
+    roughness: 0.36,
+    metalness: 0.46
   });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xdda84b,
@@ -593,19 +599,44 @@ export function createPottersWheel() {
   beatRing.position.y = 0.545;
   root.add(beatRing);
 
+  // Expanding Porcelain Hit-Ripple Shockwave Ring on Wheel Head (crisp tactile feedback on every beat!)
+  const hitWaveMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0b2,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const hitWave = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 44), hitWaveMat);
+  hitWave.rotation.x = -Math.PI / 2;
+  hitWave.position.y = WHEEL_TOP_Y + 0.012;
+  root.add(hitWave);
+
   let pulseBoost = 0;
+  let waveT = 1.0;
 
   return {
     root,
     wheelHead,
-    triggerHit(isPerfect = false) {
-      pulseBoost = isPerfect ? 0.45 : 0.24;
+    triggerHit(isPerfect = false, glazeHex = 0xfff0b2) {
+      pulseBoost = isPerfect ? 0.48 : 0.24;
+      waveT = 0;
+      hitWaveMat.color.setHex(isPerfect ? 0xfff5c2 : glazeHex);
     },
     update(dt, spinSpeed, beatPulse, spiritLevel = 0) {
       wheelHead.rotation.y += dt * spinSpeed;
       pulseBoost = Math.max(0, pulseBoost - dt * 2.4);
       beatRingMat.opacity = 0.08 + beatPulse * 0.14 + pulseBoost * 0.36;
       beatRingMat.color.setHex(spiritLevel > 0.5 ? 0x76e0be : 0xf2cb72);
+
+      if (waveT < 1.0) {
+        waveT = Math.min(1.0, waveT + dt * 3.8);
+        hitWave.scale.setScalar(0.85 + waveT * 1.45);
+        hitWaveMat.opacity = (1 - waveT) * 0.85;
+      } else {
+        hitWaveMat.opacity = 0;
+      }
     }
   };
 }
@@ -662,32 +693,33 @@ export function createClayVessel() {
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
 
-  // GPU Shader Uniforms for Live Top-Down Pouring Iridescent Glaze + Kintsugi Gold Veins + Sculpt Ripple!
+  // GPU Shader Uniforms for Live Top-Down Pouring Iridescent Glaze + Kintsugi Gold Veins + Kiln Flash Wave!
   const glazeUniforms = {
     uGlazeLevel: { value: 0.0 },
-    uGlazeBase: { value: new THREE.Color(0x4ca890) },
-    uGlazeRim: { value: new THREE.Color(0xaef0d8) },
-    uGlazeVein: { value: new THREE.Color(0xf4cf6b) },
+    uGlazeBase: { value: new THREE.Color(0x1e755e) },
+    uGlazeRim: { value: new THREE.Color(0x6dd6b4) },
+    uGlazeVein: { value: new THREE.Color(0xf6cf68) },
     uKintsugi: { value: 0.0 },
     uHitNormY: { value: 0.5 },
     uHitWave: { value: 0.0 },
+    uKilnWave: { value: -0.5 }, // Sweeps 0 -> 1.25 up the vessel on Glaze Finish!
     uTime: { value: 0.0 }
   };
 
   const clayMat = new THREE.MeshStandardMaterial({
     map: tex.rawClay.map,
     normalMap: tex.rawClay.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
+    normalScale: new THREE.Vector2(1.1, 1.1),
     color: new THREE.Color(0xffffff),
-    roughness: 0.58,
-    metalness: 0.06
+    roughness: 0.42, // Damp glistening wet thrown stoneware clay!
+    metalness: 0.08
   });
 
   clayMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, glazeUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vClayUv;\nvarying vec3 vLocalP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvClayUv = uv;\nvLocalP = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vClayUv;\nvarying vec3 vLocalP;\nvarying vec3 vWorldN;\nvarying vec3 vWorldV;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvClayUv = uv;\nvLocalP = position;\nvec4 wpC = modelMatrix * vec4(position, 1.0);\nvWorldN = normalize(mat3(modelMatrix) * normal);\nvWorldV = normalize(cameraPosition - wpC.xyz);');
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -700,9 +732,12 @@ export function createClayVessel() {
         uniform float uKintsugi;
         uniform float uHitNormY;
         uniform float uHitWave;
+        uniform float uKilnWave;
         uniform float uTime;
         varying vec2 vClayUv;
         varying vec3 vLocalP;
+        varying vec3 vWorldN;
+        varying vec3 vWorldV;
         `
       )
       .replace(
@@ -745,8 +780,15 @@ export function createClayVessel() {
         `#include <emissivemap_fragment>
         float bandDist = abs(vClayUv.y - uHitNormY);
         float bandGlow = exp(-bandDist * bandDist * 65.0) * uHitWave;
+        float kilnSweep = exp(-pow((vClayUv.y - uKilnWave) * 7.5, 2.0)) * step(0.0, uKilnWave) * step(uKilnWave, 1.35);
+        float fresC = pow(1.0 - abs(dot(normalize(vWorldN), normalize(vWorldV))), 3.0);
+        float gSheen = smoothstep(1.0 - uGlazeLevel * 1.06 - 0.04, 1.0 - uGlazeLevel * 1.06 + 0.03, vClayUv.y) * step(0.01, uGlazeLevel);
         float veinE = smoothstep(0.08, 0.018, abs(sin(vClayUv.x * 18.84 + sin(vClayUv.y * 9.5) * 1.4) + cos(vClayUv.y * 14.2 - vClayUv.x * 6.28) * 0.7)) * uKintsugi * step(0.15, uGlazeLevel);
-        totalEmissiveRadiance += mix(vec3(1.0, 0.84, 0.42), uGlazeRim, 0.4) * bandGlow * 0.75 + uGlazeVein * veinE * 0.28;
+        // Vitreous porcelain Fresnel clearcoat edge + radiant golden kiln flash wave!
+        totalEmissiveRadiance += mix(vec3(1.0, 0.86, 0.48), uGlazeRim, 0.4) * bandGlow * 0.85
+          + uGlazeVein * veinE * 0.34
+          + uGlazeRim * fresC * gSheen * 0.32
+          + vec3(1.15, 0.92, 0.48) * kilnSweep * 1.15;
         `
       );
   };
@@ -891,18 +933,22 @@ export function createClayVessel() {
     glazeUniforms.uHitWave.value = 0.75 + qualityStrength * 0.65;
   }
 
-  // Carve gleaming 3D helical flutes along the body on SWIPE!
+  // Carve dramatic gleaming 3D helical flutes along the body on SWIPE!
   function carveFlutes(dir = 1, strength = 1.0) {
     fluteTwistDir = dir >= 0 ? 1 : -1;
     for (let iy = 2; iy <= H_SEGS - 3; iy++) {
       const v = iy / H_SEGS;
       const mask = Math.sin(((v - 0.08) / 0.80) * Math.PI);
       if (mask > 0) {
-        fluteAmp[iy] = Math.min(0.022, fluteAmp[iy] + mask * 0.0085 * strength);
+        fluteAmp[iy] = Math.min(0.036, fluteAmp[iy] + mask * 0.0135 * strength);
       }
     }
     glazeUniforms.uHitNormY.value = 0.52;
-    glazeUniforms.uHitWave.value = 1.3;
+    glazeUniforms.uHitWave.value = 1.4;
+  }
+
+  function triggerKilnWave() {
+    glazeUniforms.uKilnWave.value = 0.0;
   }
 
   // Miss a beat -> permanent hilarious off-axis clay wobble & lopsided bulge!!
@@ -929,7 +975,12 @@ export function createClayVessel() {
 
   function update(dt, time, spinSpeed, showBlueprint) {
     glazeUniforms.uTime.value = time;
-    glazeUniforms.uHitWave.value = Math.max(0, glazeUniforms.uHitWave.value - dt * 2.6);
+    glazeUniforms.uHitWave.value = Math.max(0, glazeUniforms.uHitWave.value - dt * 2.5);
+    if (glazeUniforms.uKilnWave.value >= 0 && glazeUniforms.uKilnWave.value < 1.45) {
+      glazeUniforms.uKilnWave.value += dt * 1.75;
+    } else if (glazeUniforms.uKilnWave.value >= 1.45) {
+      glazeUniforms.uKilnWave.value = -0.5;
+    }
 
     // Smooth elastic clay morphing + spinning on the Rokuro wheel!
     let dirty = false;
@@ -965,6 +1016,7 @@ export function createClayVessel() {
     setBlueprint,
     shapeBand,
     carveFlutes,
+    triggerKilnWave,
     addWobble,
     setGlazeProgress,
     rebuildGeometry,
@@ -985,38 +1037,54 @@ export function createPotterTools() {
   const bambooMat = new THREE.MeshStandardMaterial({ color: 0xc99c58, roughness: 0.54 });
   const copperMat = new THREE.MeshStandardMaterial({ color: 0xc66d3e, roughness: 0.26, metalness: 0.90 });
 
-  // ---- Handcrafted Sculpted Japanese Wooden Hera Rib & Brass Guide (Cleanly Framed Inside 9:16!) ----
+  // ---- Grounded First-Person Curved Walnut & Brass Potter's Sculpting Tools (Zero Floating Detached Pieces!) ----
   const calipers = new THREE.Group();
   root.add(calipers);
 
-  const woodRibMat = new THREE.MeshStandardMaterial({ color: 0xb68145, roughness: 0.48, metalness: 0.06 });
+  const woodRibMat = new THREE.MeshStandardMaterial({ color: 0x784826, roughness: 0.44, metalness: 0.06 });
+  const darkGripMat = new THREE.MeshStandardMaterial({ color: 0x3a2214, roughness: 0.62 });
   const arms = [];
   for (const side of [-1, 1]) {
     const arm = new THREE.Group();
-    // Crescent-shaped traditional Kyoto wooden kidney rib (Hera) angled gracefully toward clay!
+
+    // Long graceful curved walnut handle extending naturally off lower-left / lower-right foreground (first-person POV!)
+    const handleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.02, 0.0, 0.04),
+      new THREE.Vector3(side * 0.22, -0.05, 0.16),
+      new THREE.Vector3(side * 0.56, -0.18, 0.40),
+      new THREE.Vector3(side * 0.98, -0.36, 0.72)
+    ]);
+    const handleMesh = new THREE.Mesh(new THREE.TubeGeometry(handleCurve, 22, 0.020, 10, false), darkGripMat);
+    handleMesh.castShadow = true;
+    arm.add(handleMesh);
+
+    // Polished brass ferrule collar connecting handle to sculpted wooden rib paddle
+    const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.055, 12), brassMat);
+    ferrule.rotation.z = side * (Math.PI / 2 - 0.26);
+    ferrule.rotation.y = side * -0.48;
+    ferrule.position.set(side * 0.12, -0.02, 0.10);
+    arm.add(ferrule);
+
+    // Sculpted bevelled Japanese wooden Hera shaping paddle pressing smoothly against spinning clay!
     const ribShape = new THREE.Shape();
-    ribShape.moveTo(0, -0.095);
-    ribShape.quadraticCurveTo(side * 0.12, -0.075, side * 0.145, 0);
-    ribShape.quadraticCurveTo(side * 0.12, 0.075, 0, 0.095);
-    ribShape.quadraticCurveTo(side * 0.035, 0, 0, -0.095);
+    ribShape.moveTo(0, -0.088);
+    ribShape.quadraticCurveTo(side * 0.11, -0.068, side * 0.125, 0);
+    ribShape.quadraticCurveTo(side * 0.11, 0.068, 0, 0.088);
+    ribShape.quadraticCurveTo(side * 0.028, 0, 0, -0.088);
     ribShape.closePath();
-    // Authentic circular finger-grip cutout hole in the wooden rib!
-    const hole = new THREE.Path();
-    hole.absarc(side * 0.078, 0, 0.022, 0, Math.PI * 2, true);
-    ribShape.holes.push(hole);
 
     const ribGeo = new THREE.ExtrudeGeometry(ribShape, {
       depth: 0.014, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2
     });
     ribGeo.translate(0, 0, -0.007);
     const ribMesh = new THREE.Mesh(ribGeo, woodRibMat);
-    ribMesh.rotation.y = side * -0.45;
+    ribMesh.rotation.y = side * -0.42;
     ribMesh.castShadow = true;
     arm.add(ribMesh);
 
-    // Delicate brass spine accent along the wooden shaping edge
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8), brassMat);
-    tip.position.set(side * 0.008, 0, 0);
+    // Gleaming brass contact tip along the clay-shaping edge
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.145, 8), brassMat);
+    tip.position.set(side * 0.006, 0, 0);
     arm.add(tip);
 
     calipers.add(arm);
@@ -1068,19 +1136,24 @@ export function createPotterTools() {
   ladleRig.add(cupLiquid);
 
   const ladleHandle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.013, 0.017, 0.62, 10),
+    new THREE.CylinderGeometry(0.013, 0.017, 0.58, 10),
     new THREE.MeshStandardMaterial({ color: 0x7a502c, roughness: 0.52 })
   );
-  ladleHandle.rotation.z = Math.PI / 2 - 0.15;
-  ladleHandle.position.set(0.40, 0.12, 0);
+  ladleHandle.rotation.z = Math.PI / 2 - 0.12;
+  ladleHandle.position.set(0.36, 0.078, 0);
   ladleRig.add(ladleHandle);
 
-  // Smooth Curved Parabolic 3D Liquid Glaze Ribbon flowing from tilted copper spout onto the clay rim!
+  const ladleSocket = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.048, 10), brassMat);
+  ladleSocket.rotation.z = Math.PI / 2 - 0.12;
+  ladleSocket.position.set(0.135, 0.068, 0);
+  ladleRig.add(ladleSocket);
+
+  // Smooth Curved Parabolic 3D Liquid Glaze Ribbon anchored cleanly beneath tilted copper lip!
   const pourCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.15, 0.36, 0.0),
-    new THREE.Vector3(0.07, 0.25, 0.02),
-    new THREE.Vector3(0.03, 0.08, 0.03),
-    new THREE.Vector3(0.02, -0.14, 0.02)
+    new THREE.Vector3(0.11, 0.34, 0.0),
+    new THREE.Vector3(0.05, 0.22, 0.02),
+    new THREE.Vector3(0.02, 0.07, 0.02),
+    new THREE.Vector3(0.01, -0.14, 0.01)
   ]);
   const glazeStream = new THREE.Mesh(new THREE.TubeGeometry(pourCurve, 20, 0.024, 12, false), streamMat);
   glazeStream.visible = false;
@@ -1150,10 +1223,10 @@ export function createPotterTools() {
       ladleRig.position.y = THREE.MathUtils.lerp(ladleRig.position.y, targetY, Math.min(1, dt * 14));
       ladleRig.rotation.z = THREE.MathUtils.lerp(ladleRig.rotation.z, targetRot, Math.min(1, dt * 16));
 
-      glazeStream.visible = pourBlend > 0.18;
+      glazeStream.visible = isPouring && pourBlend > 0.35;
       if (glazeStream.visible) {
-        glazeStream.position.set(0.0, vesselHeight, 0.0);
-        const ripple = 0.88 + Math.sin(time * 28) * 0.14;
+        glazeStream.position.set(ladleRig.position.x - 0.22, vesselHeight, 0.0);
+        const ripple = 0.90 + Math.sin(time * 28) * 0.12;
         glazeStream.scale.set(ripple * pourBlend, 1.0, ripple * pourBlend);
       }
     }
@@ -1203,13 +1276,25 @@ export function createTelegraphRig() {
       side: THREE.DoubleSide,
       depthWrite: false
     });
-    const outer = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.10, 48), outerMat);
+    const outer = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.12, 48), outerMat);
     outer.rotation.x = -Math.PI / 2;
     outer.position.y = 0.010;
     g.add(outer);
 
+    // 4 Gleaming 3D Golden Caliper Pearl Nodes riding inward on the contracting ring for effortless beat lock!
+    const pearlGroup = new THREE.Group();
+    const pearlMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6 });
+    const pearlGeo = new THREE.SphereGeometry(0.085, 10, 10);
+    for (let p = 0; p < 4; p++) {
+      const ang = (p / 4) * Math.PI * 2;
+      const pm = new THREE.Mesh(pearlGeo, pearlMat);
+      pm.position.set(Math.cos(ang) * 1.05, 0.018, Math.sin(ang) * 1.05);
+      pearlGroup.add(pm);
+    }
+    g.add(pearlGroup);
+
     root.add(g);
-    shapeRings.push({ group: g, darkMat, innerMat, outer, outerMat });
+    shapeRings.push({ group: g, darkMat, innerMat, outer, outerMat, pearlGroup, pearlMat });
   }
 
   // ---- B. CARVE Elevated Curved Front Swipe Chevron Track! ----
@@ -1354,15 +1439,19 @@ export function createTelegraphRig() {
 
         const isPrimary = i === 0;
         const t = THREE.MathUtils.clamp(bl / 1.95, 0, 1);
-        r.outer.scale.setScalar(1.0 + t * 1.48);
+        const contractScale = 1.0 + t * 1.48;
+        r.outer.scale.setScalar(contractScale);
+        r.pearlGroup.scale.setScalar(contractScale);
+        r.pearlGroup.rotation.y = time * 1.2;
+        r.pearlGroup.visible = isPrimary;
 
         const inSweet = Math.abs(sl) <= 0.11;
         r.darkMat.opacity = isPrimary ? 0.84 : 0.22;
         r.innerMat.color.setHex(inSweet ? 0xffffff : 0xfff8dc);
         r.innerMat.opacity = isPrimary ? 0.98 : 0.30;
-        // High-contrast vermilion-amber outer contracting ring pops crisply against clay, glaze & glass blueprint!
         r.outerMat.color.setHex(inSweet ? 0xffffff : 0xff6a24);
         r.outerMat.opacity = isPrimary ? (1.0 - t * 0.22) : 0.22;
+        r.pearlMat.color.setHex(inSweet ? 0xffffff : 0xffe488);
       }
     }
   };
@@ -1416,86 +1505,122 @@ export function createTokonomaPedestal() {
   });
   topGeo.rotateX(-Math.PI / 2);
   const plinthTop = new THREE.Mesh(topGeo, rosewoodMat);
-  plinthTop.position.y = 0.18;
+  plinthTop.position.y = 0.24;
   plinthTop.castShadow = true;
   plinthTop.receiveShadow = true;
   root.add(plinthTop);
 
   // Carved Corner Scroll Legs + Gold Seal Crest on Front Apron
   for (const [lx, lz] of [[-0.38, -0.24], [0.38, -0.24], [-0.38, 0.24], [0.38, 0.24]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.024, 0.16, 12), rosewoodMat);
-    leg.position.set(lx, 0.10, lz);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.025, 0.22, 12), rosewoodMat);
+    leg.position.set(lx, 0.13, lz);
     leg.castShadow = true;
     root.add(leg);
   }
-  const seal = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 18), goldMat);
-  seal.position.set(0, 0.215, 0.335);
+  const seal = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.009, 8, 20), goldMat);
+  seal.position.set(0, 0.275, 0.335);
   root.add(seal);
 
-  // ---- Sculpted 3D Blooming Kyoto Sakura Cherry Blossom Branch (Rises out of YOUR Finished Vase!) ----
+  // ---- Lush 22-Blossom Sculpted 3D Blooming Kyoto Sakura Ikebana Branch! ----
   const sakuraGroup = new THREE.Group();
   root.add(sakuraGroup);
 
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x3b231c, roughness: 0.86 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x3b221a, roughness: 0.84 });
   const petalMat = new THREE.MeshStandardMaterial({
-    color: 0xffd2de,
-    emissive: new THREE.Color(0x662238),
-    emissiveIntensity: 0.18,
+    color: 0xffd6e2,
+    emissive: new THREE.Color(0x782844),
+    emissiveIntensity: 0.24,
+    roughness: 0.42,
+    side: THREE.DoubleSide
+  });
+  const petalDeepMat = new THREE.MeshStandardMaterial({
+    color: 0xffa8c4,
+    emissive: new THREE.Color(0x6e203a),
+    emissiveIntensity: 0.22,
     roughness: 0.45,
     side: THREE.DoubleSide
   });
-  const stamenMat = new THREE.MeshBasicMaterial({ color: 0xffe488 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x628c52, roughness: 0.62, side: THREE.DoubleSide });
+  const stamenMat = new THREE.MeshBasicMaterial({ color: 0xffe684 });
 
-  // Main graceful curved Ikebana branch
+  // Main sweeping graceful Ikebana trunk + two sculptural counter-twigs
   const mainStem = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, -0.14, 0.0),
-    new THREE.Vector3(0.04, 0.12, 0.02),
-    new THREE.Vector3(0.18, 0.34, -0.02),
-    new THREE.Vector3(0.36, 0.50, 0.04)
+    new THREE.Vector3(0.0, -0.15, 0.0),
+    new THREE.Vector3(0.04, 0.14, 0.02),
+    new THREE.Vector3(0.20, 0.38, -0.02),
+    new THREE.Vector3(0.42, 0.56, 0.05)
   ]);
-  sakuraGroup.add(new THREE.Mesh(new THREE.TubeGeometry(mainStem, 20, 0.014, 8, false), barkMat));
+  sakuraGroup.add(new THREE.Mesh(new THREE.TubeGeometry(mainStem, 22, 0.015, 8, false), barkMat));
 
-  // Secondary counter-balancing twig reaching left!
-  const twigCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.06, 0.14, 0.01),
-    new THREE.Vector3(-0.10, 0.28, 0.04),
-    new THREE.Vector3(-0.24, 0.36, 0.02)
+  const twigLeft = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.05, 0.16, 0.01),
+    new THREE.Vector3(-0.14, 0.32, 0.04),
+    new THREE.Vector3(-0.34, 0.44, 0.02)
   ]);
-  sakuraGroup.add(new THREE.Mesh(new THREE.TubeGeometry(twigCurve, 14, 0.009, 6, false), barkMat));
+  sakuraGroup.add(new THREE.Mesh(new THREE.TubeGeometry(twigLeft, 16, 0.010, 6, false), barkMat));
 
-  // Sculpted 5-petal Cherry Blossoms arranged in authentic Ikebana clusters!
-  const petalGeo = new THREE.CircleGeometry(0.026, 7);
-  function addBlossom(pos, scale = 1.0, rotZ = 0) {
+  const twigTop = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.16, 0.34, 0.0),
+    new THREE.Vector3(0.10, 0.50, -0.04),
+    new THREE.Vector3(0.02, 0.62, 0.01)
+  ]);
+  sakuraGroup.add(new THREE.Mesh(new THREE.TubeGeometry(twigTop, 12, 0.008, 6, false), barkMat));
+
+  // Layered lush 5-petal Cherry Blossom clusters!
+  const petalGeo = new THREE.CircleGeometry(0.032, 8);
+  function addBlossom(pos, scale = 1.0, rotZ = 0, deep = false) {
     const fl = new THREE.Group();
     fl.position.copy(pos);
-    fl.rotation.set(0.25, rotZ, rotZ * 0.5);
+    fl.rotation.set(0.24, rotZ * 0.6, rotZ * 0.4);
     fl.scale.setScalar(scale);
+    const mat = deep ? petalDeepMat : petalMat;
     for (let p = 0; p < 5; p++) {
       const a = (p / 5) * Math.PI * 2;
-      const pm = new THREE.Mesh(petalGeo, petalMat);
-      pm.position.set(Math.cos(a) * 0.022, Math.sin(a) * 0.022, 0);
+      const pm = new THREE.Mesh(petalGeo, mat);
+      pm.position.set(Math.cos(a) * 0.026, Math.sin(a) * 0.026, 0);
       pm.rotation.z = a;
-      pm.rotation.x = 0.22;
+      pm.rotation.x = 0.24;
       fl.add(pm);
     }
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.010, 6, 6), stamenMat);
-    core.position.z = 0.008;
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), stamenMat);
+    core.position.z = 0.010;
     fl.add(core);
     sakuraGroup.add(fl);
   }
 
-  addBlossom(new THREE.Vector3(0.16, 0.33, 0.02), 1.15, 0.2);
-  addBlossom(new THREE.Vector3(0.23, 0.40, 0.05), 0.95, 1.1);
-  addBlossom(new THREE.Vector3(0.34, 0.49, 0.05), 1.20, 2.0);
-  addBlossom(new THREE.Vector3(0.39, 0.45, 0.02), 0.85, 0.6);
-  addBlossom(new THREE.Vector3(-0.08, 0.27, 0.06), 1.05, -0.4);
-  addBlossom(new THREE.Vector3(-0.18, 0.34, 0.05), 1.15, 0.8);
-  addBlossom(new THREE.Vector3(-0.25, 0.37, 0.03), 0.90, 1.8);
-  addBlossom(new THREE.Vector3(0.08, 0.22, 0.05), 0.88, -0.9);
+  // Spring emerald leaf buds accenting the blossoms
+  const leafGeo = new THREE.CircleGeometry(0.026, 6);
+  for (const [lx, ly, lz, rz] of [
+    [0.26, 0.42, -0.02, 0.5], [-0.18, 0.36, 0.02, -0.7], [0.09, 0.52, -0.04, 0.2], [0.38, 0.52, 0.02, 0.9]
+  ]) {
+    const lf = new THREE.Mesh(leafGeo, leafMat);
+    lf.scale.set(1.5, 0.6, 1);
+    lf.position.set(lx, ly, lz);
+    lf.rotation.z = rz;
+    sakuraGroup.add(lf);
+  }
+
+  // 22 rich blossoms blooming organically along all 3 twigs!
+  const bloomList = [
+    [0.14, 0.30, 0.03, 1.15, 0.2, false], [0.21, 0.37, 0.05, 1.25, 0.9, true],
+    [0.28, 0.43, 0.04, 1.05, 1.6, false], [0.35, 0.50, 0.06, 1.28, 2.2, false],
+    [0.42, 0.56, 0.06, 1.18, 0.4, true],  [0.45, 0.50, 0.03, 0.90, 1.3, false],
+    [0.32, 0.55, 0.01, 0.95, 2.6, true],  [0.24, 0.44, -0.03, 0.95, 0.7, false],
+    [-0.06, 0.26, 0.06, 1.10, -0.4, false], [-0.14, 0.33, 0.06, 1.24, 0.5, true],
+    [-0.22, 0.38, 0.05, 1.18, 1.2, false], [-0.30, 0.43, 0.04, 1.22, 2.0, false],
+    [-0.36, 0.46, 0.02, 0.96, 2.8, true],  [-0.26, 0.34, 0.02, 0.88, -1.1, false],
+    [-0.16, 0.40, 0.00, 0.92, 0.9, false], [0.14, 0.44, -0.02, 1.08, 0.3, true],
+    [0.09, 0.52, -0.02, 1.20, 1.4, false], [0.03, 0.59, 0.02, 1.22, 2.1, false],
+    [-0.02, 0.63, 0.03, 0.94, 0.8, true],  [0.10, 0.60, 0.00, 0.88, -0.6, false],
+    [0.06, 0.20, 0.05, 0.92, -0.8, false], [0.19, 0.28, -0.02, 0.86, 1.9, true]
+  ];
+  for (const [bx, by, bz, bs, br, deep] of bloomList) {
+    addBlossom(new THREE.Vector3(bx, by, bz), bs, br, deep);
+  }
 
   return {
     root,
     sakuraGroup,
-    pedestalTopY: 0.26
+    pedestalTopY: 0.32
   };
 }
