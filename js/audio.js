@@ -190,11 +190,11 @@ export class KilnAudio {
       this.compressor.connect(this.master);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.44;
+      this.musicGain.gain.value = 0.54;
       this.musicGain.connect(this.compressor);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = 0.90;
+      this.sfxGain.gain.value = 0.96;
       this.sfxGain.connect(this.compressor);
 
       // Warm Kyoto cedar-room echo bus
@@ -329,42 +329,44 @@ export class KilnAudio {
         const swingOffset = !isQuarter ? stepDur * 0.12 : 0;
         const t = Math.max(now + 0.004, stepTime + swingOffset);
 
-        // 1. Silky Boom-Bap Jazz Kick + Crisp Rimshot & Brush Hat!
+        // 1. Deep Silky Boom-Bap Jazz Kick + Crisp Wood Rimshot & Brush Hat!
         if (isQuarter) {
           if (beatInBar === 0 || (beatInBar === 2 && this.phaseLevel >= 2)) {
-            this._playJazzKick(t, beatInBar === 0 ? 0.50 : 0.34);
+            this._playJazzKick(t, beatInBar === 0 ? 0.62 : 0.42);
           }
           if (beatInBar === 1 || beatInBar === 3) {
-            this._playRimSnare(t, 0.24 + this.phaseLevel * 0.025);
+            this._playRimSnare(t, 0.30 + this.phaseLevel * 0.03);
           }
-          this._playBrushHat(t, 0.09);
+          this._playBrushHat(t, 0.11);
         } else {
-          this._playBrushHat(t, this.phaseLevel >= 2 ? 0.075 : 0.045);
+          this._playBrushHat(t, this.phaseLevel >= 2 ? 0.085 : 0.055);
           if (idx % 8 === 5 && this.phaseLevel >= 2) {
-            this._playJazzKick(t, 0.28); // Groovy offbeat jazz-hop kick!
+            this._playJazzKick(t, 0.36);
           }
         }
 
-        // 2. Lush Warm Rhodes Electric Piano 9th Chords!
+        // 2. Lush Warm Rhodes Electric Piano 9th Chords + Breathy Flute Pad in Phase 3-4!
         const ch = tr.chords[idx];
         if (ch) {
           ch.forEach((n, ci) => {
-            if (NOTE[n]) this._playRhodes(NOTE[n], t + ci * 0.016, stepDur * 7.2, 0.095);
+            if (NOTE[n]) this._playRhodes(NOTE[n], t + ci * 0.015, stepDur * 7.2, 0.105);
           });
+          if (this.phaseLevel >= 3 && ch[4] && NOTE[ch[4]]) {
+            this._playKyotoFlute(NOTE[ch[4]] * 2, t + 0.04, stepDur * 6.0, 0.085);
+          }
         } else if (idx % 8 === 3 && this.phaseLevel >= 2) {
-          // Subtle syncopated Rhodes stab on the & of 2!
           const barCh = tr.chords[Math.floor(idx / 8) * 8];
           if (barCh) {
             barCh.slice(1, 4).forEach((n) => {
-              if (NOTE[n]) this._playRhodes(NOTE[n], t, stepDur * 1.6, 0.065);
+              if (NOTE[n]) this._playRhodes(NOTE[n], t, stepDur * 1.6, 0.072);
             });
           }
         }
 
-        // 3. Warm Plucked Upright Jazz Bass
+        // 3. Rich Warm Plucked Upright Jazz Bass
         const bn = tr.bass[idx];
         if (bn && NOTE[bn]) {
-          this._playUprightBass(NOTE[bn], t, stepDur * 1.9, 0.36);
+          this._playUprightBass(NOTE[bn], t, stepDur * 1.9, 0.44);
         }
 
         // 4. Sparkling Wooden Marimba / Koto Lead Melody (blossoms from Phase 2 & High Flow!)
@@ -519,6 +521,21 @@ export class KilnAudio {
     o2.start(t);
     o1.stop(t + dur + 0.03);
     o2.stop(t + dur * 0.32 + 0.03);
+  }
+
+  _playKyotoFlute(freq, t, dur, vol) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 0.97, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(this.musicGain);
+    o.start(t);
+    o.stop(t + dur + 0.04);
   }
 
   _playPorcelainBell(freq, t, dur, vol) {
